@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#1a1330" />
+<title>Connect Four · just us two</title>
+<style>
+  :root{
+    --p1:#ff5a7e; --p1d:#c8385a;
+    --p2:#ffd34e; --p2d:#d6a512;
+    --board:#2a2150; --slot:#1a1330; --line:rgba(255,255,255,.08);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(120% 90% at 50% 0%,#3a2466 0%,#1a1330 55%,#120c24 100%);
+    color:#fff; min-height:100%;
+    display:flex; flex-direction:column; align-items:center;
+    padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+    overflow-x:hidden;
+  }
+  .wrap{width:100%;max-width:440px;display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px 0 28px;}
+  h1{font-size:24px;font-weight:700;margin:0;letter-spacing:.2px;text-align:center;}
+  h1 .heart{color:var(--p1);}
+  .sub{font-size:14px;color:rgba(255,255,255,.6);margin:0;text-align:center;line-height:1.5;}
+
+  .status{
+    display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);
+    border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:15px;font-weight:600;
+    min-height:42px;
+  }
+  .dot{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:inset 0 -2px 4px rgba(0,0,0,.25);}
+  .dot.p1{background:var(--p1);} .dot.p2{background:var(--p2);}
+
+  .board{
+    width:100%;background:var(--board);border-radius:22px;padding:10px;
+    display:grid;grid-template-columns:repeat(7,1fr);gap:8px;
+    box-shadow:0 18px 40px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.06);
+    touch-action:manipulation;
+  }
+  .cell{aspect-ratio:1/1;background:var(--slot);border-radius:50%;position:relative;
+    box-shadow:inset 0 4px 8px rgba(0,0,0,.55);overflow:hidden;}
+  .disc{position:absolute;inset:6%;border-radius:50%;}
+  .disc.p1{background:radial-gradient(circle at 35% 30%,#ff89a3,var(--p1) 55%,var(--p1d));}
+  .disc.p2{background:radial-gradient(circle at 35% 30%,#ffe48a,var(--p2) 55%,var(--p2d));}
+  .disc.win{animation:pulse 1s ease-in-out infinite;}
+  .disc.drop{animation:drop .35s cubic-bezier(.34,1.2,.64,1);}
+  @keyframes drop{0%{transform:translateY(-620%);}100%{transform:translateY(0);}}
+  @keyframes pulse{0%,100%{transform:scale(1);}50%{transform:scale(.82);}}
+  .col-tap{position:absolute;inset:0;cursor:pointer;}
+
+  .actions{display:flex;flex-direction:column;gap:10px;width:100%;}
+  button{
+    font-family:inherit;font-size:16px;font-weight:600;border:none;border-radius:16px;
+    padding:15px;cursor:pointer;width:100%;transition:transform .08s,filter .15s;
+  }
+  button:active{transform:scale(.97);}
+  .primary{background:linear-gradient(180deg,#ff7a96,var(--p1));color:#fff;box-shadow:0 8px 20px rgba(255,90,126,.35);}
+  .ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid var(--line);}
+  .hint{font-size:13px;color:rgba(255,255,255,.45);text-align:center;line-height:1.5;margin:0;}
+
+  .setup{display:flex;flex-direction:column;gap:12px;width:100%;background:rgba(255,255,255,.05);
+    border:1px solid var(--line);border-radius:20px;padding:20px;}
+  label{font-size:13px;color:rgba(255,255,255,.6);margin-bottom:-6px;}
+  input{font-family:inherit;font-size:16px;padding:13px 15px;border-radius:13px;border:1px solid var(--line);
+    background:rgba(0,0,0,.25);color:#fff;width:100%;}
+  input::placeholder{color:rgba(255,255,255,.35);}
+  input:focus{outline:none;border-color:var(--p1);}
+
+  .banner{font-size:18px;font-weight:700;text-align:center;padding:6px 0;min-height:26px;line-height:1.4;}
+  .hidden{display:none!important;}
+  .turnbadge{display:inline-flex;align-items:center;gap:7px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Connect Four <span class="heart">&#9829;</span></h1>
+    <p class="sub">just us two &middot; play across the distance</p>
+  </div>
+
+  <!-- SETUP (only on a brand new game) -->
+  <div class="setup" id="setup">
+    <div>
+      <label for="me">Your name</label>
+      <input id="me" type="text" placeholder="You" maxlength="14" autocomplete="off" />
+    </div>
+    <div>
+      <label for="them">Her name</label>
+      <input id="them" type="text" placeholder="Her" maxlength="14" autocomplete="off" />
+    </div>
+    <button class="primary" id="startBtn">Start a game &#8594;</button>
+    <p class="hint">You play first (pink). Make a move, then send her the link &mdash; she plays, and sends one back.</p>
+  </div>
+
+  <!-- GAME -->
+  <div class="hidden" id="game" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;">
+    <div class="banner hidden" id="banner"></div>
+    <div class="status" id="status"><span class="dot p1"></span><span id="statusText">Your turn</span></div>
+    <div class="board" id="board"></div>
+    <div class="actions" id="actions"></div>
+    <p class="hint" id="footHint"></p>
+  </div>
+</div>
+
+<script>
+const ROWS=6, COLS=7;
+let state=null; // {b:[42], t:1|2, n:[name1,name2], last:idx|-1}
+let hasMoved=false; // did the player on THIS device move this turn yet?
+
+function emptyState(n1,n2){
+  return {b:Array(ROWS*COLS).fill(0), t:1, n:[n1||"You", n2||"Her"], last:-1};
+}
+function encode(s){ return btoa(unescape(encodeURIComponent(JSON.stringify(s)))).replace(/=+$/,''); }
+function decode(str){
+  try{
+    let pad=str+'==='.slice((str.length+3)%4);
+    return JSON.parse(decodeURIComponent(escape(atob(pad))));
+  }catch(e){ return null; }
+}
+
+function load(){
+  const h=location.hash.slice(1);
+  if(h){ const s=decode(h); if(s){ state=s; hasMoved=false; document.getElementById('setup').classList.add('hidden'); document.getElementById('game').classList.remove('hidden'); render(); return; } }
+  document.getElementById('setup').classList.remove('hidden');
+  document.getElementById('game').classList.add('hidden');
+}
+
+document.getElementById('startBtn').onclick=()=>{
+  const me=document.getElementById('me').value.trim();
+  const them=document.getElementById('them').value.trim();
+  hasMoved=false;
+  state=emptyState(me,them);
+  document.getElementById('setup').classList.add('hidden');
+  document.getElementById('game').classList.remove('hidden');
+  render();
+};
+
+function dropRow(col){
+  for(let r=ROWS-1;r>=0;r--){ if(state.b[r*COLS+col]===0) return r; }
+  return -1;
+}
+function play(col){
+  if(winner()||isFull()) return;
+  const r=dropRow(col); if(r<0) return;
+  state.b[r*COLS+col]=state.t;
+  state.last=r*COLS+col;
+  state.t = state.t===1?2:1;
+  hasMoved=true;
+  render(state.last);
+}
+
+function lineFrom(i){ // returns winning indices or null, checking through cell i's owner
+  return null;
+}
+function winner(){
+  const dirs=[[0,1],[1,0],[1,1],[1,-1]];
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const p=state.b[r*COLS+c]; if(!p) continue;
+    for(const [dr,dc] of dirs){
+      const idx=[r*COLS+c]; let rr=r,cc=c,ok=true;
+      for(let k=1;k<4;k++){ rr+=dr;cc+=dc; if(rr<0||rr>=ROWS||cc<0||cc>=COLS||state.b[rr*COLS+cc]!==p){ok=false;break;} idx.push(rr*COLS+cc); }
+      if(ok) return {p, idx};
+    }
+  }
+  return null;
+}
+function isFull(){ return state.b.every(v=>v!==0); }
+
+function render(dropIdx){
+  const board=document.getElementById('board');
+  const win=winner();
+  const winSet=win?new Set(win.idx):new Set();
+  board.innerHTML='';
+  for(let c=0;c<COLS;c++){
+    // build cells column by column for tap handling, but keep visual row order via grid: we place per row
+  }
+  // grid is row-major
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const i=r*COLS+c;
+      const cell=document.createElement('div'); cell.className='cell';
+      const v=state.b[i];
+      if(v){ const d=document.createElement('div'); d.className='disc '+(v===1?'p1':'p2');
+        if(winSet.has(i)) d.classList.add('win');
+        if(i===dropIdx) d.classList.add('drop');
+        cell.appendChild(d); }
+      const tap=document.createElement('div'); tap.className='col-tap'; tap.dataset.col=c;
+      tap.onclick=()=>{ if(!win && !isFull()) { play(c); } };
+      cell.appendChild(tap);
+      board.appendChild(cell);
+    }
+  }
+  updateStatus(win);
+}
+
+function updateStatus(win){
+  const status=document.getElementById('status');
+  const txt=document.getElementById('statusText');
+  const banner=document.getElementById('banner');
+  const actions=document.getElementById('actions');
+  const foot=document.getElementById('footHint');
+  const dot=status.querySelector('.dot');
+  actions.innerHTML=''; banner.classList.add('hidden');
+
+  if(win){
+    const name=state.n[win.p-1];
+    status.classList.add('hidden');
+    banner.classList.remove('hidden');
+    banner.innerHTML='&#127881; '+escapeHtml(name)+' wins! &#127881;';
+    foot.textContent='Send this final board so they can see it — then rematch.';
+    addShareBtn(actions,'Send the result',true);
+    addNewBtn(actions);
+    return;
+  }
+  if(isFull()){
+    status.classList.add('hidden');
+    banner.classList.remove('hidden');
+    banner.textContent="It's a tie! Rematch?";
+    addShareBtn(actions,'Send result',true);
+    addNewBtn(actions);
+    return;
+  }
+
+  status.classList.remove('hidden');
+  dot.className='dot '+(state.t===1?'p1':'p2');
+
+  if(!hasMoved){
+    // whoever opened this link is the one to move now
+    txt.textContent='Your turn, '+state.n[state.t-1];
+    foot.textContent='Drop a piece in any column.';
+  }else{
+    // they just moved; turn flipped to the other player — send it over
+    const next=state.n[state.t-1];
+    txt.textContent=next+"'s turn";
+    foot.textContent='Move played. Send the link below so '+next+' can play.';
+    addShareBtn(actions,'Send to '+next+' &#8594;', true);
+  }
+}
+
+function addShareBtn(container,label,enabled){
+  const b=document.createElement('button');
+  b.className='primary'; b.innerHTML=label;
+  b.style.opacity=enabled?'1':'.45';
+  b.onclick=()=>{ if(!enabled){ flash(b,'Make your move first'); return;} share(); };
+  container.appendChild(b);
+}
+function addNewBtn(container){
+  const b=document.createElement('button'); b.className='ghost'; b.textContent='New game';
+  b.onclick=()=>{ const n=state.n; state=emptyState(n[0],n[1]); history.replaceState(null,'',location.pathname); render(); };
+  container.appendChild(b);
+}
+function flash(btn,msg){ const old=btn.innerHTML; btn.textContent=msg; setTimeout(()=>btn.innerHTML=old,1200); }
+
+function buildLink(){
+  return location.origin+location.pathname+'#'+encode(state);
+}
+async function share(){
+  const url=buildLink();
+  history.replaceState(null,'','#'+encode(state));
+  const text='Your turn 💛 ';
+  if(navigator.share){
+    try{ await navigator.share({title:'Connect Four', text, url}); return; }catch(e){ if(e&&e.name==='AbortError') return; }
+  }
+  try{ await navigator.clipboard.writeText(url); toast('Link copied — paste it to her'); }
+  catch(e){ prompt('Copy this link and send it:', url); }
+}
+function toast(msg){
+  let t=document.createElement('div'); t.textContent=msg;
+  t.style.cssText='position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:#000;color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.5);';
+  document.body.appendChild(t); setTimeout(()=>t.remove(),2000);
+}
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+window.addEventListener('hashchange',load);
+load();
+</script>
+</body>
+</html>
