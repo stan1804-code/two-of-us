@@ -83,16 +83,13 @@
 
   <!-- SETUP (only on a brand new game) -->
   <div class="setup" id="setup">
+    <p class="banner hidden" id="joinTitle" style="font-size:16px;margin:0;"></p>
     <div>
       <label for="me">Your name</label>
-      <input id="me" type="text" placeholder="You" maxlength="14" autocomplete="off" />
-    </div>
-    <div>
-      <label for="them">Her name</label>
-      <input id="them" type="text" placeholder="Her" maxlength="14" autocomplete="off" />
+      <input id="me" type="text" placeholder="Your name" maxlength="14" autocomplete="off" />
     </div>
     <button class="primary" id="startBtn">Start a game &#8594;</button>
-    <p class="hint">You play first (pink). Make a move, then send her the link &mdash; she plays, and sends one back.</p>
+    <p class="hint" id="setupHint">You play first (pink). Make a move, then send the link &mdash; she adds her name and plays, then sends one back.</p>
   </div>
 
   <!-- GAME -->
@@ -110,9 +107,11 @@ const ROWS=6, COLS=7;
 let state=null; // {b:[42], t:1|2, n:[name1,name2], last:idx|-1}
 let hasMoved=false; // did the player on THIS device move this turn yet?
 
+let pendingJoin=null; // a received state whose current mover still needs to enter their name
 function emptyState(n1,n2){
-  return {b:Array(ROWS*COLS).fill(0), t:1, n:[n1||"You", n2||"Her"], last:-1};
+  return {b:Array(ROWS*COLS).fill(0), t:1, n:[n1||"You", n2||""], last:-1};
 }
+function nm(i){ return (state&&state.n[i]&&state.n[i].trim()) ? state.n[i] : 'your partner'; }
 function encode(s){ return btoa(unescape(encodeURIComponent(JSON.stringify(s)))).replace(/=+$/,''); }
 function decode(str){
   try{
@@ -121,20 +120,44 @@ function decode(str){
   }catch(e){ return null; }
 }
 
+function showSetup(){ document.getElementById('setup').classList.remove('hidden'); document.getElementById('game').classList.add('hidden'); }
+function showGame(){ document.getElementById('setup').classList.add('hidden'); document.getElementById('game').classList.remove('hidden'); }
+
 function load(){
   const h=location.hash.slice(1);
-  if(h){ const s=decode(h); if(s){ state=s; hasMoved=false; document.getElementById('setup').classList.add('hidden'); document.getElementById('game').classList.remove('hidden'); render(); return; } }
-  document.getElementById('setup').classList.remove('hidden');
-  document.getElementById('game').classList.add('hidden');
+  if(h){ const s=decode(h); if(s){
+    hasMoved=false;
+    if(!s.n[s.t-1] || !s.n[s.t-1].trim()){
+      // the player who just opened this link hasn't entered their name yet
+      pendingJoin=s;
+      const inviter=s.n[s.t===1?1:0]||'Your partner';
+      document.getElementById('joinTitle').classList.remove('hidden');
+      document.getElementById('joinTitle').innerHTML='&#128156; '+escapeHtml(inviter)+' invited you to play';
+      document.getElementById('startBtn').innerHTML='Join the game &#8594;';
+      document.getElementById('setupHint').textContent='Add your name, then drop a piece and send it back.';
+      document.getElementById('me').value='';
+      showSetup();
+      return;
+    }
+    state=s; showGame(); render(); return;
+  } }
+  pendingJoin=null;
+  document.getElementById('joinTitle').classList.add('hidden');
+  document.getElementById('startBtn').innerHTML='Start a game &#8594;';
+  document.getElementById('setupHint').innerHTML='You play first (pink). Make a move, then send the link &mdash; she adds her name and plays, then sends one back.';
+  showSetup();
 }
 
 document.getElementById('startBtn').onclick=()=>{
   const me=document.getElementById('me').value.trim();
-  const them=document.getElementById('them').value.trim();
   hasMoved=false;
-  state=emptyState(me,them);
-  document.getElementById('setup').classList.add('hidden');
-  document.getElementById('game').classList.remove('hidden');
+  if(pendingJoin){
+    state=pendingJoin; pendingJoin=null;
+    state.n[state.t-1]= me || 'Me';
+  }else{
+    state=emptyState(me,"");
+  }
+  showGame();
   render();
 };
 
@@ -206,7 +229,7 @@ function updateStatus(win){
   actions.innerHTML=''; banner.classList.add('hidden');
 
   if(win){
-    const name=state.n[win.p-1];
+    const name=nm(win.p-1);
     status.classList.add('hidden');
     banner.classList.remove('hidden');
     banner.innerHTML='&#127881; '+escapeHtml(name)+' wins! &#127881;';
@@ -229,11 +252,11 @@ function updateStatus(win){
 
   if(!hasMoved){
     // whoever opened this link is the one to move now
-    txt.textContent='Your turn, '+state.n[state.t-1];
+    txt.textContent='Your turn, '+nm(state.t-1);
     foot.textContent='Drop a piece in any column.';
   }else{
     // they just moved; turn flipped to the other player — send it over
-    const next=state.n[state.t-1];
+    const next=nm(state.t-1);
     txt.textContent=next+"'s turn";
     foot.textContent='Move played. Send the link below so '+next+' can play.';
     addShareBtn(actions,'Send to '+next+' &#8594;', true);
